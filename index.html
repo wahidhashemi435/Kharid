@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>دفترچه خرید</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: Tahoma, sans-serif;
+      background: #f7f7f7;
+      padding: 6px 8px;
+      color: #222;
+      margin: 0;
+    }
+    .box {
+      background: #fff;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      box-sizing: border-box;
+    }
+    input, select, button {
+      width: 100%;
+      margin: 4px 0;
+      padding: 6px 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #007acc;
+      color: white;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    button:hover {
+      background: #005c99;
+    }
+    .item {
+      background: #e3f2fd;
+      padding: 5px 7px;
+      margin-top: 5px;
+      border-radius: 5px;
+      font-size: 13px;
+      line-height: 1.3;
+      position: relative;
+    }
+    .total {
+      font-weight: bold;
+      margin-top: 8px;
+      color: green;
+      white-space: pre-line;
+      font-size: 14px;
+      background: #e0f7e9;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    h3 {
+      margin: 6px 0;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    label {
+      font-size: 13px;
+      margin: 4px 0 2px 0;
+      display: block;
+    }
+    #manageSection {
+      display: none;
+      margin-bottom: 10px;
+    }
+    .item button {
+      width: auto;
+      font-size: 12px;
+      padding: 2px 6px;
+      margin-top: 4px;
+      background: #f0ad4e;
+      border: none;
+      color: #fff;
+      cursor: pointer;
+      border-radius: 3px;
+      transition: background-color 0.2s;
+    }
+    .item button:hover {
+      background: #d48806;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <label>انتخاب کاربر:</label>
+    <select id="userSelect" onchange="loadUser()">
+      <option value="">-- انتخاب کنید --</option>
+    </select>
+
+    <button style="margin-top:6px;" onclick="toggleManage()">مدیریت کاربران و حساب</button>
+
+    <div class="total" id="summary" style="display:none;"></div>
+
+    <div id="manageSection">
+      <h3>کاربر جدید</h3>
+      <input id="newUser" placeholder="نام کاربر" />
+      <button onclick="addUser()">افزودن کاربر</button>
+
+      <h3>افزودن موجودی</h3>
+      <input id="addMoney" type="number" placeholder="مقدار پول (افغانی)" />
+      <button onclick="addBalance()">افزودن به حساب</button>
+    </div>
+  </div>
+
+  <div class="box" id="buyBox" style="display:none;">
+    <h3>ثبت خرید</h3>
+    <input id="itemName" placeholder="نام کالا" />
+    <input id="itemPrice" type="number" placeholder="قیمت (افغانی)" />
+    <button onclick="savePurchase()">ثبت خرید</button>
+    <div id="list"></div>
+  </div>
+
+<script>
+let currentUser = "";
+let editId = null;
+
+const USERS_KEY = "users";
+const DATA_KEY = "data";
+const BALANCE_KEY = "balances";
+
+function getUsers() {
+  return JSON.parse(localStorage.getItem(USERS_KEY) || "[]");
+}
+function getData() {
+  return JSON.parse(localStorage.getItem(DATA_KEY) || "[]");
+}
+function getBalances() {
+  return JSON.parse(localStorage.getItem(BALANCE_KEY) || "{}");
+}
+function saveUsers(users) {
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+function saveData(data) {
+  localStorage.setItem(DATA_KEY, JSON.stringify(data));
+}
+function saveBalances(bal) {
+  localStorage.setItem(BALANCE_KEY, JSON.stringify(bal));
+}
+
+function addUser() {
+  const name = document.getElementById("newUser").value.trim();
+  if (!name) return alert("نام وارد کنید");
+  let users = getUsers();
+  if (users.includes(name)) return alert("کاربر وجود دارد");
+  users.push(name);
+  saveUsers(users);
+  let bal = getBalances();
+  bal[name] = 0;
+  saveBalances(bal);
+  document.getElementById("newUser").value = "";
+  loadUsers();
+}
+
+function loadUsers() {
+  let users = getUsers();
+  let select = document.getElementById("userSelect");
+  select.innerHTML = '<option value="">-- انتخاب کنید --</option>';
+  users.forEach(u => select.innerHTML += `<option value="${u}">${u}</option>`);
+}
+
+function loadUser() {
+  currentUser = document.getElementById("userSelect").value;
+  if (!currentUser) {
+    document.getElementById("buyBox").style.display = "none";
+    document.getElementById("summary").style.display = "none";
+    editId = null;
+    return;
+  }
+  document.getElementById("buyBox").style.display = "block";
+  document.getElementById("summary").style.display = "block";
+  editId = null;
+  document.querySelector("button[onclick='savePurchase()']").innerText = "ثبت خرید";
+  showList();
+}
+
+function addBalance() {
+  if (!currentUser) return alert("ابتدا یک کاربر انتخاب کنید");
+  let amount = parseFloat(document.getElementById("addMoney").value);
+  if (isNaN(amount) || amount <= 0) return;
+  let bal = getBalances();
+  bal[currentUser] += amount;
+  saveBalances(bal);
+  document.getElementById("addMoney").value = "";
+  showList();
+}
+
+function savePurchase() {
+  if (!currentUser) return alert("ابتدا یک کاربر انتخاب کنید");
+
+  let name = document.getElementById("itemName").value.trim();
+  let price = parseFloat(document.getElementById("itemPrice").value);
+  if (!name || isNaN(price) || price <= 0) return alert("اطلاعات درست نیست");
+
+  let data = getData();
+  let bal = getBalances();
+
+  if (editId) {
+    let idx = data.findIndex(i => i.id === editId);
+    if (idx === -1) return alert("آیتم یافت نشد");
+
+    let diff = price - data[idx].price;
+
+    data[idx].name = name;
+    data[idx].price = price;
+    data[idx].date = new Date().toISOString();
+
+    bal[currentUser] -= diff;
+
+    editId = null;
+    document.querySelector("button[onclick='savePurchase()']").innerText = "ثبت خرید";
+  } else {
+    let id = Date.now();
+    data.unshift({ id, user: currentUser, name, price, date: new Date().toISOString() });
+    bal[currentUser] -= price;
+  }
+  saveData(data);
+  saveBalances(bal);
+
+  document.getElementById("itemName").value = "";
+  document.getElementById("itemPrice").value = "";
+  showList();
+}
+
+function toggleManage() {
+  const sec = document.getElementById("manageSection");
+  sec.style.display = (sec.style.display === "none" || sec.style.display === "") ? "block" : "none";
+}
+
+function toJalali(g) {
+  const d = new Date(g);
+  const week = ["یک‌شنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنج‌شنبه","جمعه","شنبه"];
+  const wd = week[d.getDay()];
+  const g_y = d.getFullYear(), g_m = d.getMonth() + 1, g_d = d.getDate();
+  const g_dm = [31,28,31,30,31,30,31,31,30,31,30,31], j_dm=[31,31,31,31,31,31,30,30,30,30,30,29];
+  let gy = g_y-1600, gm=g_m-1, gd=g_d-1, g_day_no=365*gy+Math.floor((gy+3)/4)
+    -Math.floor((gy+99)/100)+Math.floor((gy+399)/400);
+  for(let i=0;i<gm;++i)g_day_no+=g_dm[i];
+  if(gm>1&&((g_y%4==0&&g_y%100!=0)||(g_y%400==0)))++g_day_no;
+  g_day_no+=gd; let j_day_no=g_day_no-79;
+  let j_np=Math.floor(j_day_no/12053); j_day_no%=12053;
+  let jy=979+33*j_np+4*Math.floor(j_day_no/1461); j_day_no%=1461;
+  if(j_day_no>=366){jy+=Math.floor((j_day_no-1)/365); j_day_no=(j_day_no-1)%365;}
+  let jm=0; for(;jm<11&&j_day_no>=j_dm[jm];++jm)j_day_no-=j_dm[jm];
+  let jd=j_day_no+1, jmStr=["حمل","ثور","جوزا","سرطان","اسد","سنبله","میزان","عقرب","قوس","جدی","دلو","حوت"];
+  return `${wd} ${jd} ${jmStr[jm]} ${jy}`;
+}
+
+function showList() {
+  let data = getData().filter(x => x.user === currentUser);
+  let list = document.getElementById("list");
+  list.innerHTML = "";
+  let sum = 0;
+  data.forEach(item => {
+    list.innerHTML += `<div class="item">
+      <b>${item.name}</b><br>
+      قیمت: ${item.price.toLocaleString()} افغانی<br>
+      تاریخ: ${toJalali(item.date)}<br>
+      <button onclick="editItem(${item.id})">ویرایش</button>
+    </div>`;
+    sum += item.price;
+  });
+  let bal = getBalances();
+  let addedMoney = sum + (bal[currentUser] || 0);
+
+  document.getElementById("summary").innerText =
+    `جمع خرید: ${sum.toLocaleString()} افغانی\nافزوده به حساب: ${addedMoney.toLocaleString()} افغانی\nباقی‌مانده: ${bal[currentUser]?.toLocaleString()} افغانی`;
+}
+
+function editItem(id) {
+  let data = getData();
+  let item = data.find(i => i.id === id);
+  if (!item) return alert("آیتم یافت نشد");
+
+  document.getElementById("itemName").value = item.name;
+  document.getElementById("itemPrice").value = item.price;
+  editId = id;
+
+  document.querySelector("button[onclick='savePurchase()']").innerText = "ذخیره تغییرات";
+}
+
+loadUsers();
+</script>
+</body>
+</html>
